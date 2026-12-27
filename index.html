@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZENzero 焙煎ガイド</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1a120c">
+<style>
+  * { box-sizing: border-box; }
+  html, body { overscroll-behavior-y: contain; }
+  body {
+    font-family: system-ui, sans-serif;
+    font-size: 16px; line-height: 1.5;
+    margin: 0; padding: 12px;
+    background: #1a120c; color: #f5ead9;
+    min-height: 100dvh; display: flex; flex-direction: column;
+  }
+  header { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  #bleState { flex: 1; font-size: 16px; font-weight: 700; }
+  button {
+    font-family: inherit; cursor: pointer;
+    border-radius: 14px; border: 2px solid #f5ead9;
+    background: #2b1a12; color: #f5ead9;
+    min-height: 48px; min-width: 48px; padding: 10px 16px;
+    font-size: 16px; font-weight: 700;
+  }
+  button:active { opacity: 0.6; }
+  button:disabled { opacity: 0.35; }
+  #tempWrap { text-align: center; margin: 4px 0; }
+  #temp { font-size: 88px; font-weight: 800; line-height: 1.05; }
+  #tempUnit { font-size: 28px; font-weight: 700; }
+  #tempNote { font-size: 16px; min-height: 24px; color: #d8c3a5; }
+  #times { display: flex; gap: 8px; text-align: center; margin-bottom: 8px; }
+  .timeBox { flex: 1; border: 2px solid #6b4a2f; border-radius: 14px; padding: 6px 4px; }
+  .timeLabel { font-size: 14px; color: #d8c3a5; }
+  .timeValue { font-size: 36px; font-weight: 800; line-height: 1.15; }
+  #countdownBox { display: none; border-color: #e0a458; }
+  #alarmBanner {
+    display: none; background: #b3261e; color: #fff;
+    border-radius: 14px; padding: 12px; margin-bottom: 8px;
+    font-size: 22px; font-weight: 800; text-align: center;
+  }
+  #alarmBanner button { background: #fff; color: #b3261e; border-color: #fff; margin-left: 12px; font-size: 18px; }
+  body.alarming { animation: flash 0.8s infinite alternate; }
+  @keyframes flash { from { background: #1a120c; } to { background: #5a140f; } }
+  #card {
+    border: 2px solid #6b4a2f; border-radius: 14px;
+    padding: 12px; margin-bottom: 8px; flex: 1;
+  }
+  #phaseName { font-size: 24px; font-weight: 800; margin-bottom: 4px; }
+  #guide { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+  #nextSet { font-size: 18px; color: #e0a458; font-weight: 700; margin-bottom: 6px; }
+  #prevGuide { font-size: 16px; color: #d8c3a5; }
+  #flow { font-size: 14px; color: #a98f6f; margin-top: 8px; }
+  #mainBtn {
+    width: 100%; min-height: 96px; font-size: 28px; font-weight: 800;
+    background: #e0a458; color: #1a120c; border-color: #e0a458;
+    margin-bottom: 8px;
+  }
+  #subRow { display: flex; gap: 8px; }
+  #subRow button { flex: 1; }
+  #finishRow { display: none; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+  #finishRow button { min-height: 64px; font-size: 20px; }
+  #settings { display: none; border: 2px solid #6b4a2f; border-radius: 14px; padding: 12px; margin-bottom: 8px; }
+  #settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 16px; }
+  #settings input[type="number"] {
+    width: 96px; min-height: 48px; font-size: 18px; text-align: center;
+    border-radius: 10px; border: 2px solid #f5ead9; background: #2b1a12; color: #f5ead9;
+  }
+  #settings input[type="checkbox"] { width: 32px; height: 32px; }
+  #fallbackText { display: none; width: 100%; height: 160px; font-size: 14px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <div id="bleState">未接続</div>
+  <button id="reconnectBtn" style="display:none">再接続</button>
+  <button id="settingsBtn">設定</button>
+</header>
+
+<div id="settings">
+  <label>予熱アラーム温度（℃）<input type="number" id="setPreheatTemp" min="50" max="300"></label>
+  <label>ハゼ後アラーム（秒）<input type="number" id="setDevelopSec" min="10" max="600"></label>
+  <label>アラーム音<input type="checkbox" id="setSound"></label>
+  <label>バイブレーション<input type="checkbox" id="setVibrate"></label>
+  <button id="testAlarmBtn">アラームのテスト</button>
+</div>
+
+<div id="tempWrap">
+  <span id="temp">---</span><span id="tempUnit"> ℃</span>
+  <div id="tempNote">排気温度</div>
+</div>
+
+<div id="times">
+  <div class="timeBox"><div class="timeLabel">焙煎時間</div><div class="timeValue" id="totalTime">--:--</div></div>
+  <div class="timeBox"><div class="timeLabel" id="phaseTimeLabel">工程時間</div><div class="timeValue" id="phaseTime">--:--</div></div>
+  <div class="timeBox" id="countdownBox"><div class="timeLabel">排出まで</div><div class="timeValue" id="countdown">--</div></div>
+</div>
+
+<div id="alarmBanner"><span id="alarmText"></span><button id="alarmStopBtn">止める</button></div>
+
+<div id="card">
+  <div id="phaseName">待機</div>
+  <div id="guide">ZENzeroの電源を入れて、本体のボタンを押してから接続する</div>
+  <div id="nextSet"></div>
+  <div id="prevGuide"></div>
+  <div id="flow">流れ：予熱（設定178℃・排気155℃目安）→ 豆投入 → ドライ（設定178〜180℃・黄色くなったら設定240〜250℃へ）→ メイラード（一ハゼまで）→ ディベロップ（ハゼ時温度キープ・60秒）→ 排出してすぐ冷却</div>
+</div>
+
+<div id="finishRow">
+  <button id="copyBtn">AI用テキストをコピー</button>
+  <button id="csvBtn">CSVを保存</button>
+  <button id="newBtn">新しい焙煎</button>
+</div>
+<textarea id="fallbackText" readonly></textarea>
+<button id="mainBtn">ZENZEROに接続する</button>
+<div id="subRow"><button id="undoBtn" style="display:none">1つ戻す</button></div>
+
+<script>
+'use strict';
+const SERVICE_UUID = '4fafc201-1fb5-459e-8fcc-c5cc0000aaaa';
+const CHAR_UUID = 'beb5483e-36e1-4688-b7f5-eacc0000aaaa';
+const LS_SETTINGS = 'zenzero-roast-settings';
+const LS_PREV = 'zenzero-roast-prev';
+const LS_SESSION = 'zenzero-roast-session';
+
+const $ = (id) => document.getElementById(id);
+const els = {
+  bleState: $('bleState'), reconnectBtn: $('reconnectBtn'), settingsBtn: $('settingsBtn'),
+  settings: $('settings'), temp: $('temp'), tempNote: $('tempNote'),
+  totalTime: $('totalTime'), phaseTime: $('phaseTime'), phaseTimeLabel: $('phaseTimeLabel'),
+  countdownBox: $('countdownBox'), countdown: $('countdown'),
+  alarmBanner: $('alarmBanner'), alarmText: $('alarmText'),
+  phaseName: $('phaseName'), guide: $('guide'), nextSet: $('nextSet'), prevGuide: $('prevGuide'),
+  mainBtn: $('mainBtn'), undoBtn: $('undoBtn'), finishRow: $('finishRow'), fallbackText: $('fallbackText')
+};
+
+// ---------- 設定 ----------
+let settings = { preheatTemp: 155, developSec: 60, sound: true, vibrate: true };
+try { Object.assign(settings, JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}')); } catch (e) {}
+function saveSettings() { try { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); } catch (e) {} }
+$('setPreheatTemp').value = settings.preheatTemp;
+$('setDevelopSec').value = settings.developSec;
+$('setSound').checked = settings.sound;
+$('setVibrate').checked = settings.vibrate;
+$('setPreheatTemp').addEventListener('change', (e) => { settings.preheatTemp = Number(e.target.value) || 155; saveSettings(); render(); });
+$('setDevelopSec').addEventListener('change', (e) => { settings.developSec = Number(e.target.value) || 60; saveSettings(); render(); });
+$('setSound').addEventListener('change', (e) => { settings.sound = e.target.checked; saveSettings(); });
+$('setVibrate').addEventListener('change', (e) => { settings.vibrate = e.target.checked; saveSettings(); });
+els.settingsBtn.addEventListener('click', () => {
+  els.settings.style.display = els.settings.style.display === 'block' ? 'none' : 'block';
+});
+
+// ---------- 状態 ----------
+let phase = 'IDLE'; // IDLE, PREHEAT, DRY, MAILLARD, DEVELOP, FINISHED
+let connected = false;
+let device = null, characteristic = null;
+let latestTemp = null, latestTempAt = 0, lastValidTemp = null, inDropout = false;
+let preheatStartAt = null, roastStartAt = null;
+let events = {}; // preheatReached, charge, dryEnd, crack, discharge : {sec, temp, at}
+let samples = []; // {sec, temp} temp=null は欠測
+let lastSampleSec = -1;
+let dropoutCount = 0, disconnectCount = 0;
+let alarmFired = {}; // phase -> true
+let preheatAboveSince = null;
+let btnLockUntil = 0;
+let prev = null;
+try { prev = JSON.parse(localStorage.getItem(LS_PREV) || 'null'); } catch (e) {}
+
+function fmt(sec) {
+  if (sec === null || sec === undefined || sec < 0) return '--:--';
+  sec = Math.floor(sec);
+  return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+}
+function roastSec() { return roastStartAt ? (Date.now() - roastStartAt) / 1000 : null; }
+function phaseStartSec() {
+  if (phase === 'DRY') return 0;
+  if (phase === 'MAILLARD') return events.dryEnd ? events.dryEnd.sec : null;
+  if (phase === 'DEVELOP') return events.crack ? events.crack.sec : null;
+  return null;
+}
+function currentTempForRecord() {
+  return (latestTemp !== null && Date.now() - latestTempAt <= 3000) ? latestTemp : null;
+}
+
+// ---------- 音とバイブ ----------
+let audioCtx = null;
+function unlockAudio() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) {}
+}
+let alarmTimer = null, alarmAutoStop = null;
+function beep() {
+  if (!settings.sound || !audioCtx) return;
+  try {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = 880; o.type = 'sine';
+    g.gain.setValueAtTime(0.6, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + 0.4);
+  } catch (e) {}
+}
+function startAlarm(text) {
+  els.alarmText.textContent = text;
+  els.alarmBanner.style.display = 'block';
+  document.body.classList.add('alarming');
+  stopAlarmSoundOnly();
+  const fire = () => { beep(); if (settings.vibrate && navigator.vibrate) navigator.vibrate([300, 150, 300]); };
+  fire();
+  alarmTimer = setInterval(fire, 1500);
+  alarmAutoStop = setTimeout(stopAlarm, 30000);
+}
+function stopAlarmSoundOnly() {
+  if (alarmTimer) { clearInterval(alarmTimer); alarmTimer = null; }
+  if (alarmAutoStop) { clearTimeout(alarmAutoStop); alarmAutoStop = null; }
+}
+function stopAlarm() {
+  stopAlarmSoundOnly();
+  els.alarmBanner.style.display = 'none';
+  document.body.classList.remove('alarming');
+  if (navigator.vibrate) navigator.vibrate(0);
+}
+$('alarmStopBtn').addEventListener('click', stopAlarm);
+$('testAlarmBtn').addEventListener('click', () => { unlockAudio(); startAlarm('テスト'); });
+
+// ---------- Wake Lock ----------
+let wakeLock = null;
+async function requestWakeLock() {
+  try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && phase !== 'IDLE' && phase !== 'FINISHED') requestWakeLock();
+});
+
+// ---------- BLE ----------
+let isReading = false, pollTimer = null;
+function onValue(event) {
+  const view = event.target.value;
+  if (view.byteLength < 2) return;
+  const v = view.getUint16(0, true);
+  latestTempAt = Date.now();
+  if (v >= 900) {
+    if (!inDropout) { dropoutCount++; inDropout = true; }
+    latestTemp = null;
+  } else {
+    inDropout = false;
+    latestTemp = v;
+    lastValidTemp = v;
+  }
+}
+function startPolling() {
+  stopPolling();
+  pollTimer = setInterval(async () => {
+    if (isReading || !characteristic || !connected) return;
+    isReading = true;
+    try { await characteristic.readValue(); } catch (e) { /* 切断時はdisconnectedで処理 */ }
+    finally { isReading = false; }
+  }, 1000);
+}
+function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+async function connect() {
+  unlockAudio();
+  if (!navigator.bluetooth) {
+    els.bleState.textContent = 'このブラウザはBluetooth非対応（AndroidのChromeで開く）';
+    return;
+  }
+  try {
+    els.bleState.textContent = 'デバイス選択中…';
+    if (!device) {
+      device = await navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: [SERVICE_UUID]
+      });
+      device.addEventListener('gattserverdisconnected', onDisconnected);
+    }
+    els.bleState.textContent = '接続中…';
+    let server = null, lastErr = null;
+    for (let i = 0; i < 3 && !server; i++) {
+      try { server = await device.gatt.connect(); }
+      catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 800)); }
+    }
+    if (!server) throw lastErr || new Error('接続失敗');
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    const ch = await service.getCharacteristic(CHAR_UUID);
+    if (characteristic && characteristic !== ch) {
+      try { characteristic.removeEventListener('characteristicvaluechanged', onValue); } catch (e) {}
+    }
+    characteristic = ch;
+    characteristic.removeEventListener('characteristicvaluechanged', onValue);
+    characteristic.addEventListener('characteristicvaluechanged', onValue);
+    try { await characteristic.startNotifications(); } catch (e) { /* CCCD欠落のため失敗するが通知は届く */ }
+    connected = true;
+    els.reconnectBtn.style.display = 'none';
+    els.bleState.textContent = '接続中：' + (device.name || 'ZENzero');
+    startPolling();
+    requestWakeLock();
+  } catch (e) {
+    connected = false;
+    els.bleState.textContent = '接続失敗：' + e.message + '（本体ボタンを押して再試行）';
+    els.reconnectBtn.style.display = 'block';
+  }
+  render();
+}
+function onDisconnected() {
+  connected = false;
+  disconnectCount++;
+  stopPolling();
+  els.bleState.textContent = '切断（タイマーは継続中）';
+  els.reconnectBtn.style.display = 'block';
+  render();
+}
+els.reconnectBtn.addEventListener('click', connect);
+
+// ---------- 工程進行 ----------
+function lockButton() {
+  btnLockUntil = Date.now() + 2500;
+  els.mainBtn.disabled = true;
+  setTimeout(() => { els.mainBtn.disabled = false; }, 2500);
+}
+function recordEvent(name) {
+  events[name] = { sec: Math.round(roastSec() || 0), temp: currentTempForRecord(), at: Date.now() };
+}
+function mainAction() {
+  unlockAudio();
+  if (Date.now() < btnLockUntil) return;
+  stopAlarm();
+  if (phase === 'IDLE') {
+    if (!connected) { connect(); return; }
+    phase = 'PREHEAT';
+    preheatStartAt = Date.now();
+    alarmFired = {}; preheatAboveSince = null;
+    lockButton();
+  } else if (phase === 'PREHEAT') {
+    roastStartAt = Date.now();
+    samples = []; lastSampleSec = -1; dropoutCount = 0;
+    events.charge = { sec: 0, temp: currentTempForRecord(), at: Date.now() };
+    phase = 'DRY';
+    lockButton();
+  } else if (phase === 'DRY') {
+    recordEvent('dryEnd');
+    phase = 'MAILLARD';
+    lockButton();
+  } else if (phase === 'MAILLARD') {
+    recordEvent('crack');
+    phase = 'DEVELOP';
+    lockButton();
+  } else if (phase === 'DEVELOP') {
+    if (!confirm('排出して終了する？')) return;
+    recordEvent('discharge');
+    phase = 'FINISHED';
+    finishRoast();
+  }
+  saveSession();
+  render();
+}
+els.mainBtn.addEventListener('click', mainAction);
+
+els.undoBtn.addEventListener('click', () => {
+  if (phase === 'DRY') { phase = 'PREHEAT'; roastStartAt = null; delete events.charge; samples = []; }
+  else if (phase === 'MAILLARD') { phase = 'DRY'; delete events.dryEnd; }
+  else if (phase === 'DEVELOP') { phase = 'MAILLARD'; delete events.crack; delete alarmFired.DEVELOP; }
+  else return;
+  stopAlarm();
+  saveSession();
+  render();
+});
+
+function bottomTemp() {
+  const endSec = events.dryEnd ? events.dryEnd.sec : 300;
+  const vals = samples.filter(s => s.sec <= Math.min(endSec, 300));
+  let best = null;
+  for (let i = 0; i < vals.length; i++) {
+    const window = [vals[i - 1], vals[i], vals[i + 1]].filter(s => s && s.temp !== null && s.temp >= 30).map(s => s.temp).sort((a, b) => a - b);
+    if (!window.length) continue;
+    const med = window[Math.floor(window.length / 2)];
+    if (vals[i].temp === null || vals[i].temp < 30) continue;
+    if (!best || med < best.temp) best = { sec: vals[i].sec, temp: vals[i].temp };
+  }
+  return best;
+}
+
+function summary() {
+  const total = events.discharge ? events.discharge.sec : Math.round(roastSec() || 0);
+  const dev = (events.crack && events.discharge) ? events.discharge.sec - events.crack.sec : null;
+  return {
+    date: new Date().toISOString(),
+    totalSec: total,
+    dtr: (dev !== null && total > 0) ? Math.round(dev / total * 1000) / 10 : null,
+    preheatReachedTemp: events.preheatReached ? events.preheatReached.temp : null,
+    charge: events.charge || null,
+    bottom: bottomTemp(),
+    dryEnd: events.dryEnd || null,
+    crack: events.crack || null,
+    discharge: events.discharge || null,
+    developSec: dev,
+    dropouts: dropoutCount,
+    disconnects: disconnectCount,
+    sampleCount: samples.length
+  };
+}
+
+function aiText() {
+  const s = summary();
+  const ev = (label, e) => e ? `- ${label}: ${fmt(e.sec)} (${e.sec}秒) / ${e.temp === null ? '欠測' : e.temp + '℃'}` : `- ${label}: 記録なし`;
+  const series = samples.map(x => x.sec + ':' + (x.temp === null ? 1000 : x.temp)).join(',');
+  return [
+    '# 焙煎記録（ZENzero）',
+    '日時: ' + new Date().toLocaleString('ja-JP'),
+    `総焙煎時間: ${fmt(s.totalSec)} (${s.totalSec}秒)` + (s.dtr !== null ? ` / DTR: ${s.dtr}%` : ''),
+    `記録品質: ${s.sampleCount}件中 欠測 ${s.dropouts}回 / BLE切断 ${s.disconnects}回`,
+    '',
+    '## 工程タイムライン',
+    `- 予熱到達: ${s.preheatReachedTemp === null ? '記録なし' : s.preheatReachedTemp + '℃'}`,
+    ev('豆投入・スタート', s.charge),
+    ev('ボトム（最低温度・自動算出）', s.bottom),
+    ev('ドライ終了', s.dryEnd),
+    ev('一ハゼ（ディベロップ開始）', s.crack),
+    ev('排出（終了）', s.discharge) + (s.developSec !== null ? ` (ディベロップ ${fmt(s.developSec)} / ${s.developSec}秒)` : ''),
+    '',
+    '## 1秒ごと排気温度 (秒:℃, 1000=欠測)',
+    series,
+    '',
+    '## ユーザー追記（このままAIへ送信前に記入）',
+    '- ボタン押し間違い修正:',
+    '- 豆・バッチ情報:',
+    '- メモ:'
+  ].join('\n');
+}
+
+function finishRoast() {
+  const s = summary();
+  prev = s;
+  try { localStorage.setItem(LS_PREV, JSON.stringify(s)); } catch (e) {}
+  try { localStorage.removeItem(LS_SESSION); } catch (e) {}
+}
+
+$('copyBtn').addEventListener('click', async () => {
+  const text = aiText();
+  try {
+    await navigator.clipboard.writeText(text);
+    els.copyBtn.textContent = 'コピーした';
+    setTimeout(() => { els.copyBtn.textContent = 'AI用テキストをコピー'; }, 2000);
+  } catch (e) {
+    els.fallbackText.value = text;
+    els.fallbackText.style.display = 'block';
+    els.fallbackText.select();
+  }
+});
+$('csvBtn').addEventListener('click', () => {
+  const csv = samples.map(x => x.sec + ',' + (x.temp === null ? 1000 : x.temp)).join('\r\n') + '\r\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'zenzero-roast.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+$('newBtn').addEventListener('click', () => {
+  if (!confirm('新しい焙煎を始める？（今回の記録はコピー済み前提）')) return;
+  phase = 'IDLE'; events = {}; samples = []; roastStartAt = null; preheatStartAt = null;
+  alarmFired = {}; dropoutCount = 0; disconnectCount = 0;
+  els.fallbackText.style.display = 'none';
+  render();
+});
+
+// ---------- 自動退避と復帰 ----------
+function saveSession() {
+  if (phase === 'IDLE' || phase === 'FINISHED') return;
+  try {
+    localStorage.setItem(LS_SESSION, JSON.stringify({
+      phase, preheatStartAt, roastStartAt, events, samples, dropoutCount, disconnectCount, alarmFired
+    }));
+  } catch (e) {}
+}
+(function restore() {
+  try {
+    const s = JSON.parse(localStorage.getItem(LS_SESSION) || 'null');
+    if (!s || !s.phase || s.phase === 'IDLE') return;
+    if (!confirm('途中の焙煎記録がある。再開する？')) { localStorage.removeItem(LS_SESSION); return; }
+    phase = s.phase; preheatStartAt = s.preheatStartAt; roastStartAt = s.roastStartAt;
+    events = s.events || {}; samples = s.samples || [];
+    dropoutCount = s.dropoutCount || 0; disconnectCount = s.disconnectCount || 0;
+    alarmFired = s.alarmFired || {};
+    lastSampleSec = samples.length ? samples[samples.length - 1].sec : -1;
+    els.bleState.textContent = '復帰した。再接続して音を有効化する';
+    els.reconnectBtn.style.display = 'block';
+  } catch (e) {}
+})();
+window.addEventListener('beforeunload', (e) => {
+  if (phase !== 'IDLE' && phase !== 'FINISHED') { e.preventDefault(); e.returnValue = ''; }
+});
+
+// ---------- 毎秒処理 ----------
+setInterval(() => {
+  const nowMs = Date.now();
+  // 温度表示
+  if (latestTemp !== null && nowMs - latestTempAt <= 3000) {
+    els.temp.textContent = latestTemp;
+    els.tempNote.textContent = '排気温度';
+  } else if (lastValidTemp !== null && connected) {
+    els.temp.textContent = lastValidTemp;
+    els.tempNote.textContent = '排気温度（瞬断中・直前値）';
+  } else {
+    els.temp.textContent = '---';
+    els.tempNote.textContent = connected ? '排気温度（受信待ち）' : '排気温度（未接続）';
+  }
+  // 予熱アラーム（2秒連続で到達）
+  if (phase === 'PREHEAT' && !alarmFired.PREHEAT) {
+    if (latestTemp !== null && latestTemp >= settings.preheatTemp) {
+      if (!preheatAboveSince) preheatAboveSince = nowMs;
+      if (nowMs - preheatAboveSince >= 2000) {
+        alarmFired.PREHEAT = true;
+        events.preheatReached = { sec: null, temp: latestTemp, at: nowMs };
+        startAlarm(settings.preheatTemp + '℃到達');
+        saveSession();
+      }
+    } else {
+      preheatAboveSince = null;
+    }
+  }
+  // 焙煎中の1秒サンプリング
+  if (roastStartAt && phase !== 'FINISHED') {
+    const sec = Math.floor(roastSec());
+    if (sec > lastSampleSec) {
+      for (let s = lastSampleSec + 1; s <= sec; s++) {
+        samples.push({ sec: s, temp: currentTempForRecord() });
+      }
+      lastSampleSec = sec;
+      saveSession();
+    }
+  }
+  // ディベロップアラーム
+  if (phase === 'DEVELOP' && events.crack && !alarmFired.DEVELOP) {
+    if (roastSec() - events.crack.sec >= settings.developSec) {
+      alarmFired.DEVELOP = true;
+      startAlarm('ハゼ後' + settings.developSec + '秒');
+    }
+  }
+  renderTimes();
+}, 250);
+
+function renderTimes() {
+  if (phase === 'PREHEAT' && preheatStartAt) {
+    els.totalTime.textContent = fmt((Date.now() - preheatStartAt) / 1000);
+    els.phaseTime.textContent = '--:--';
+  } else if (roastStartAt) {
+    const total = phase === 'FINISHED' && events.discharge ? events.discharge.sec : roastSec();
+    els.totalTime.textContent = fmt(total);
+    const ps = phaseStartSec();
+    els.phaseTime.textContent = ps === null ? '--:--' : fmt(total - ps);
+  } else {
+    els.totalTime.textContent = '--:--';
+    els.phaseTime.textContent = '--:--';
+  }
+  if (phase === 'DEVELOP' && events.crack) {
+    const remain = settings.developSec - (roastSec() - events.crack.sec);
+    els.countdownBox.style.display = 'block';
+    els.countdown.textContent = remain > 0 ? Math.ceil(remain) + '秒' : '排出';
+  } else {
+    els.countdownBox.style.display = 'none';
+  }
+}
+
+function prevText() {
+  if (!prev) return '前回の記録なし';
+  const p = [];
+  if (prev.dryEnd) p.push(`前回ドライ終了 ${fmt(prev.dryEnd.sec)} / ${prev.dryEnd.temp}℃`);
+  if (prev.crack) p.push(`前回ハゼ ${fmt(prev.crack.sec)} / ${prev.crack.temp}℃`);
+  if (prev.totalSec) p.push(`前回総時間 ${fmt(prev.totalSec)}`);
+  return p.join('　');
+}
+
+function render() {
+  const conf = {
+    IDLE: ['待機', connected ? '準備できたら予熱を始める' : 'ZENzeroの電源を入れて、本体のボタンを押してから接続する',
+      '予熱の設定温度：178℃', connected ? '予熱開始' : 'ZENZEROに接続する'],
+    PREHEAT: ['予熱', `設定178℃。排気${settings.preheatTemp}℃到達でアラーム。慌てず豆を入れてスタート`,
+      'スタート時の設定温度：178〜180℃', '豆投入・スタート'],
+    DRY: ['ドライ', '豆が黄色くなったらドライ終了',
+      '次の設定温度：240〜250℃（ドライ終了時に上げる）', 'ドライ終了'],
+    MAILLARD: ['メイラード', '一ハゼの音がしたらボタンを押す',
+      '次の設定温度：240〜250℃のまま、ハゼ時温度をキープ', '一ハゼ'],
+    DEVELOP: ['ディベロップ',
+      events.crack && events.crack.temp !== null ? `排気${events.crack.temp}℃をキープ。カウントダウンが終わったら排出` : 'ハゼ時温度をキープ。カウントダウンが終わったら排出',
+      `排出目安：ハゼ後${settings.developSec}秒`, '排出・終了'],
+    FINISHED: ['終了', '冷却を優先。落ち着いたらAI用テキストをコピーして報告する', '', '']
+  }[phase];
+  els.phaseName.textContent = conf[0];
+  els.guide.textContent = conf[1];
+  els.nextSet.textContent = conf[2];
+  els.prevGuide.textContent = prevText();
+  els.phaseTimeLabel.textContent = phase === 'PREHEAT' ? '予熱時間' : '工程時間';
+  els.mainBtn.textContent = conf[3];
+  els.mainBtn.style.display = phase === 'FINISHED' ? 'none' : 'block';
+  els.finishRow.style.display = phase === 'FINISHED' ? 'flex' : 'none';
+  els.undoBtn.style.display = ['DRY', 'MAILLARD', 'DEVELOP'].includes(phase) ? 'block' : 'none';
+  renderTimes();
+}
+render();
+</script>
+</body>
+</html>
