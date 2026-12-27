@@ -99,9 +99,11 @@
 <div id="times">
   <div class="timeBox"><div class="timeLabel">焙煎時間</div><div class="timeValue" id="totalTime">--:--</div></div>
   <div class="timeBox"><div class="timeLabel" id="phaseTimeLabel">工程時間</div><div class="timeValue" id="phaseTime">--:--</div></div>
+  <div class="timeBox"><div class="timeLabel">RoR（℃/分）</div><div class="timeValue" id="ror">--</div></div>
   <div class="timeBox" id="countdownBox"><div class="timeLabel">排出まで</div><div class="timeValue" id="countdown">--</div></div>
 </div>
 
+<div id="zoneBanner" style="display:none;background:#8a5a12;color:#fff;border-radius:14px;padding:12px;margin-bottom:8px;font-size:20px;font-weight:800;text-align:center">ハゼゾーン（音に集中）</div>
 <div id="alarmBanner"><span id="alarmText"></span><button id="alarmStopBtn">止める</button></div>
 
 <div id="card">
@@ -134,7 +136,7 @@ const els = {
   bleState: $('bleState'), reconnectBtn: $('reconnectBtn'), settingsBtn: $('settingsBtn'),
   settings: $('settings'), temp: $('temp'), tempNote: $('tempNote'),
   totalTime: $('totalTime'), phaseTime: $('phaseTime'), phaseTimeLabel: $('phaseTimeLabel'),
-  countdownBox: $('countdownBox'), countdown: $('countdown'),
+  countdownBox: $('countdownBox'), countdown: $('countdown'), ror: $('ror'),
   alarmBanner: $('alarmBanner'), alarmText: $('alarmText'),
   phaseName: $('phaseName'), guide: $('guide'), nextSet: $('nextSet'), prevGuide: $('prevGuide'),
   mainBtn: $('mainBtn'), undoBtn: $('undoBtn'), finishRow: $('finishRow'), fallbackText: $('fallbackText')
@@ -567,6 +569,27 @@ setInterval(() => {
       startAlarm('ハゼ後' + settings.developSec + '秒');
     }
   }
+  // RoR（直近45秒の傾き）とハゼゾーン予告
+  if (roastStartAt && samples.length > 10) {
+    const nowSec = Math.floor(roastSec());
+    const past = samples.filter(s => s.temp !== null && s.sec >= nowSec - 45 && s.sec <= nowSec - 40);
+    const cur = samples.filter(s => s.temp !== null && s.sec >= nowSec - 5);
+    if (past.length && cur.length) {
+      const avg = a => a.reduce((x, s) => x + s.temp, 0) / a.length;
+      const dt = (avg(cur.map(s => ({ temp: s.sec }))) - avg(past.map(s => ({ temp: s.sec })))) / 60;
+      if (dt > 0) els.ror.textContent = ((avg(cur) - avg(past)) / dt).toFixed(1);
+    }
+  } else {
+    els.ror.textContent = '--';
+  }
+  if (phase === 'MAILLARD' && !alarmFired.ZONE && latestTemp !== null && latestTemp >= 203) {
+    alarmFired.ZONE = true;
+    document.getElementById('zoneBanner').style.display = 'block';
+    beep(); setTimeout(beep, 400);
+    if (settings.vibrate && navigator.vibrate) navigator.vibrate(200);
+    setTimeout(() => { document.getElementById('zoneBanner').style.display = 'none'; }, 30000);
+  }
+  if (phase !== 'MAILLARD') document.getElementById('zoneBanner').style.display = 'none';
   renderTimes();
 }, 250);
 
