@@ -87,6 +87,7 @@
   <label>バイブレーション<input type="checkbox" id="setVibrate"></label>
   <label>温度補正（℃、いつもの温度計に合わせる）<input type="number" id="setTempOffset" min="-30" max="30"></label>
   <label>ハゼ温度目安（℃、豆ごとにMuseが更新）<input type="number" id="setCrackTemp" min="180" max="230"></label>
+  <label>イエロー温度目安（℃）<input type="number" id="setYellowTemp" min="120" max="190"></label>
   <button id="testAlarmBtn">アラームのテスト</button>
   <button id="reloadBtn">最新版に更新（リロード）</button>
   <button id="clearPrevBtn">前回目安を消す</button>
@@ -144,7 +145,7 @@ const els = {
 };
 
 // ---------- 設定 ----------
-let settings = { preheatTemp: 155, developSec: 60, sound: true, vibrate: true, tempOffset: -10, crackTemp: 208 };
+let settings = { preheatTemp: 155, developSec: 60, sound: true, vibrate: true, tempOffset: -10, crackTemp: 208, yellowTemp: 160 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); } catch (e) {} }
 $('setPreheatTemp').value = settings.preheatTemp;
@@ -153,12 +154,14 @@ $('setSound').checked = settings.sound;
 $('setVibrate').checked = settings.vibrate;
 $('setTempOffset').value = settings.tempOffset;
 $('setCrackTemp').value = settings.crackTemp;
+$('setYellowTemp').value = settings.yellowTemp;
 $('setPreheatTemp').addEventListener('change', (e) => { settings.preheatTemp = Number(e.target.value) || 155; saveSettings(); render(); });
 $('setDevelopSec').addEventListener('change', (e) => { settings.developSec = Number(e.target.value) || 60; saveSettings(); render(); });
 $('setSound').addEventListener('change', (e) => { settings.sound = e.target.checked; saveSettings(); });
 $('setVibrate').addEventListener('change', (e) => { settings.vibrate = e.target.checked; saveSettings(); });
 $('setTempOffset').addEventListener('change', (e) => { settings.tempOffset = Number(e.target.value) || 0; saveSettings(); });
 $('setCrackTemp').addEventListener('change', (e) => { settings.crackTemp = Number(e.target.value) || 208; saveSettings(); render(); });
+$('setYellowTemp').addEventListener('change', (e) => { settings.yellowTemp = Number(e.target.value) || 160; saveSettings(); render(); });
 els.settingsBtn.addEventListener('click', () => {
   els.settings.style.display = els.settings.style.display === 'block' ? 'none' : 'block';
 });
@@ -587,12 +590,21 @@ setInterval(() => {
   }
   if (phase === 'MAILLARD' && !alarmFired.ZONE && latestTemp !== null && latestTemp >= settings.crackTemp - 5) {
     alarmFired.ZONE = true;
-    document.getElementById('zoneBanner').style.display = 'block';
+    const zb2 = document.getElementById('zoneBanner'); zb2.textContent = 'ハゼゾーン（音に集中）'; zb2.style.display = 'block';
     beep(); setTimeout(beep, 400);
     if (settings.vibrate && navigator.vibrate) navigator.vibrate(200);
     setTimeout(() => { document.getElementById('zoneBanner').style.display = 'none'; }, 30000);
   }
-  if (phase !== 'MAILLARD') document.getElementById('zoneBanner').style.display = 'none';
+  if (phase === 'DRY' && !alarmFired.YELLOW && latestTemp !== null && latestTemp >= settings.yellowTemp - 5) {
+    alarmFired.YELLOW = true;
+    const zb = document.getElementById('zoneBanner');
+    zb.textContent = 'イエローゾーン（色を見て）';
+    zb.style.display = 'block';
+    beep();
+    if (settings.vibrate && navigator.vibrate) navigator.vibrate(200);
+    setTimeout(() => { zb.style.display = 'none'; }, 30000);
+  }
+  if (phase !== 'MAILLARD' && phase !== 'DRY') document.getElementById('zoneBanner').style.display = 'none';
   renderTimes();
 }, 250);
 
@@ -632,7 +644,7 @@ function render() {
     IDLE: ['待機', connected ? '準備できたら予熱を始める' : '温度計の電源を入れて、本体のボタンを押してから接続する',
       '予熱の設定温度：185℃', connected ? '予熱開始' : '温度計に接続する'],
     PREHEAT: ['予熱', `設定185℃。排気${settings.preheatTemp}℃到達でアラーム。慌てず豆を入れてスタート`,
-      'スタート時の設定温度：185℃（ドライエンド排気160℃目安）', '豆投入・スタート'],
+      `スタート時の設定温度：185℃（イエロー排気${settings.yellowTemp}℃目安）`, '豆投入・スタート'],
     DRY: ['ドライ', '豆が黄色くなったらドライ終了',
       '次の設定温度：250℃（ドライ終了時に上げる）', 'ドライ終了'],
     MAILLARD: ['メイラード', '一ハゼの音がしたらボタンを押す',
