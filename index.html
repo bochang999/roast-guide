@@ -86,6 +86,7 @@
   <label>アラーム音<input type="checkbox" id="setSound"></label>
   <label>バイブレーション<input type="checkbox" id="setVibrate"></label>
   <label>温度補正（℃、いつもの温度計に合わせる）<input type="number" id="setTempOffset" min="-30" max="30"></label>
+  <label>ハゼ温度目安（℃、豆ごとにMuseが更新）<input type="number" id="setCrackTemp" min="180" max="230"></label>
   <button id="testAlarmBtn">アラームのテスト</button>
   <button id="reloadBtn">最新版に更新（リロード）</button>
   <button id="clearPrevBtn">前回目安を消す</button>
@@ -143,7 +144,7 @@ const els = {
 };
 
 // ---------- 設定 ----------
-let settings = { preheatTemp: 155, developSec: 60, sound: true, vibrate: true, tempOffset: -10 };
+let settings = { preheatTemp: 155, developSec: 60, sound: true, vibrate: true, tempOffset: -10, crackTemp: 208 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); } catch (e) {} }
 $('setPreheatTemp').value = settings.preheatTemp;
@@ -151,11 +152,13 @@ $('setDevelopSec').value = settings.developSec;
 $('setSound').checked = settings.sound;
 $('setVibrate').checked = settings.vibrate;
 $('setTempOffset').value = settings.tempOffset;
+$('setCrackTemp').value = settings.crackTemp;
 $('setPreheatTemp').addEventListener('change', (e) => { settings.preheatTemp = Number(e.target.value) || 155; saveSettings(); render(); });
 $('setDevelopSec').addEventListener('change', (e) => { settings.developSec = Number(e.target.value) || 60; saveSettings(); render(); });
 $('setSound').addEventListener('change', (e) => { settings.sound = e.target.checked; saveSettings(); });
 $('setVibrate').addEventListener('change', (e) => { settings.vibrate = e.target.checked; saveSettings(); });
 $('setTempOffset').addEventListener('change', (e) => { settings.tempOffset = Number(e.target.value) || 0; saveSettings(); });
+$('setCrackTemp').addEventListener('change', (e) => { settings.crackTemp = Number(e.target.value) || 208; saveSettings(); render(); });
 els.settingsBtn.addEventListener('click', () => {
   els.settings.style.display = els.settings.style.display === 'block' ? 'none' : 'block';
 });
@@ -582,7 +585,7 @@ setInterval(() => {
   } else {
     els.ror.textContent = '--';
   }
-  if (phase === 'MAILLARD' && !alarmFired.ZONE && latestTemp !== null && latestTemp >= 203) {
+  if (phase === 'MAILLARD' && !alarmFired.ZONE && latestTemp !== null && latestTemp >= settings.crackTemp - 5) {
     alarmFired.ZONE = true;
     document.getElementById('zoneBanner').style.display = 'block';
     beep(); setTimeout(beep, 400);
@@ -633,7 +636,7 @@ function render() {
     DRY: ['ドライ', '豆が黄色くなったらドライ終了',
       '次の設定温度：250℃（ドライ終了時に上げる）', 'ドライ終了'],
     MAILLARD: ['メイラード', '一ハゼの音がしたらボタンを押す',
-      '次の設定温度：250℃のまま、ハゼ時温度207〜208℃をキープ', '一ハゼ'],
+      `次の設定温度：250℃のまま、ハゼ時温度${settings.crackTemp}℃前後をキープ`, '一ハゼ'],
     DEVELOP: ['ディベロップ',
       events.crack && events.crack.temp !== null ? `排気${events.crack.temp}℃をキープ。カウントダウンが終わったら排出` : 'ハゼ時温度をキープ。カウントダウンが終わったら排出',
       `排出目安：ハゼ後${settings.developSec}秒`, '排出・終了'],
