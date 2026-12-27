@@ -85,6 +85,7 @@
   <label>ハゼ後アラーム（秒）<input type="number" id="setDevelopSec" min="10" max="600"></label>
   <label>アラーム音<input type="checkbox" id="setSound"></label>
   <label>バイブレーション<input type="checkbox" id="setVibrate"></label>
+  <label>温度補正（℃、いつもの温度計に合わせる）<input type="number" id="setTempOffset" min="-30" max="30"></label>
   <button id="testAlarmBtn">アラームのテスト</button>
   <button id="reloadBtn">最新版に更新（リロード）</button>
   <button id="clearPrevBtn">前回目安を消す</button>
@@ -140,17 +141,19 @@ const els = {
 };
 
 // ---------- 設定 ----------
-let settings = { preheatTemp: 155, developSec: 60, sound: true, vibrate: true };
+let settings = { preheatTemp: 155, developSec: 60, sound: true, vibrate: true, tempOffset: 0 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); } catch (e) {} }
 $('setPreheatTemp').value = settings.preheatTemp;
 $('setDevelopSec').value = settings.developSec;
 $('setSound').checked = settings.sound;
 $('setVibrate').checked = settings.vibrate;
+$('setTempOffset').value = settings.tempOffset;
 $('setPreheatTemp').addEventListener('change', (e) => { settings.preheatTemp = Number(e.target.value) || 155; saveSettings(); render(); });
 $('setDevelopSec').addEventListener('change', (e) => { settings.developSec = Number(e.target.value) || 60; saveSettings(); render(); });
 $('setSound').addEventListener('change', (e) => { settings.sound = e.target.checked; saveSettings(); });
 $('setVibrate').addEventListener('change', (e) => { settings.vibrate = e.target.checked; saveSettings(); });
+$('setTempOffset').addEventListener('change', (e) => { settings.tempOffset = Number(e.target.value) || 0; saveSettings(); });
 els.settingsBtn.addEventListener('click', () => {
   els.settings.style.display = els.settings.style.display === 'block' ? 'none' : 'block';
 });
@@ -160,6 +163,7 @@ let phase = 'IDLE'; // IDLE, PREHEAT, DRY, MAILLARD, DEVELOP, FINISHED
 let connected = false;
 let device = null, characteristic = null;
 let latestTemp = null, latestTempAt = 0, lastValidTemp = null, inDropout = false;
+let tempHistory = [];
 let preheatStartAt = null, roastStartAt = null;
 let events = {}; // preheatReached, charge, dryEnd, crack, discharge : {sec, temp, at}
 let samples = []; // {sec, temp} temp=null は欠測
@@ -195,7 +199,7 @@ function unlockAudio() {
     if (audioCtx.state === 'suspended') audioCtx.resume();
   } catch (e) {}
 }
-let alarmTimer = null, alarmAutoStop = null;
+let alarmTimer = null, alarmAutoStop = null, alarmActive = false;
 function beep() {
   if (!settings.sound || !audioCtx) return;
   try {
@@ -208,6 +212,7 @@ function beep() {
   } catch (e) {}
 }
 function startAlarm(text) {
+  alarmActive = true;
   els.alarmText.textContent = text;
   els.alarmBanner.style.display = 'block';
   document.body.classList.add('alarming');
@@ -222,6 +227,7 @@ function stopAlarmSoundOnly() {
   if (alarmAutoStop) { clearTimeout(alarmAutoStop); alarmAutoStop = null; }
 }
 function stopAlarm() {
+  alarmActive = false;
   stopAlarmSoundOnly();
   els.alarmBanner.style.display = 'none';
   document.body.classList.remove('alarming');
@@ -260,8 +266,10 @@ function onValue(event) {
     latestTemp = null;
   } else {
     inDropout = false;
-    latestTemp = v;
-    lastValidTemp = v;
+    latestTemp = v + settings.tempOffset;
+    lastValidTemp = latestTemp;
+    tempHistory.push(latestTemp);
+    if (tempHistory.length > 5) tempHistory.shift();
   }
 }
 function startPolling() {
@@ -340,6 +348,7 @@ function recordEvent(name) {
 function mainAction() {
   unlockAudio();
   if (Date.now() < btnLockUntil) return;
+  if (alarmActive) { stopAlarm(); return; }
   stopAlarm();
   if (phase === 'IDLE') {
     if (!connected) { connect(); return; }
@@ -389,7 +398,7 @@ els.undoBtn.addEventListener('click', () => {
 
 function bottomTemp() {
   const endSec = events.dryEnd ? events.dryEnd.sec : 300;
-  const vals = samples.filter(s => s.sec <= Math.min(endSec, 300));
+  const vals = samples.filter(s => s.sec >= 5 && s.sec <= Math.min(endSec, 300));
   let best = null;
   for (let i = 0; i < vals.length; i++) {
     const window = [vals[i - 1], vals[i], vals[i + 1]].filter(s => s && s.temp !== null && s.temp >= 30).map(s => s.temp).sort((a, b) => a - b);
@@ -516,7 +525,8 @@ setInterval(() => {
   const nowMs = Date.now();
   // 温度表示
   if (latestTemp !== null && nowMs - latestTempAt <= 3000) {
-    els.temp.textContent = latestTemp;
+    const sorted = [...tempHistory].slice(-3).sort((a, b) => a - b);
+    els.temp.textContent = sorted[Math.floor(sorted.length / 2)];
     els.tempNote.textContent = '排気温度';
   } else if (lastValidTemp !== null && connected) {
     els.temp.textContent = lastValidTemp;
