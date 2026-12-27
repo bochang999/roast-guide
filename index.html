@@ -69,6 +69,7 @@
     border-radius: 10px; border: 2px solid #f5ead9; background: #2b1a12; color: #f5ead9;
   }
   #settings input[type="checkbox"] { width: 32px; height: 32px; }
+  #settings button { display: block; width: 100%; margin-bottom: 8px; }
   #fallbackText { display: none; width: 100%; height: 160px; font-size: 14px; margin-bottom: 8px; }
 </style>
 </head>
@@ -85,6 +86,8 @@
   <label>アラーム音<input type="checkbox" id="setSound"></label>
   <label>バイブレーション<input type="checkbox" id="setVibrate"></label>
   <button id="testAlarmBtn">アラームのテスト</button>
+  <button id="reloadBtn">最新版に更新（リロード）</button>
+  <button id="clearPrevBtn">前回目安を消す</button>
 </div>
 
 <div id="tempWrap">
@@ -226,6 +229,15 @@ function stopAlarm() {
 }
 $('alarmStopBtn').addEventListener('click', stopAlarm);
 $('testAlarmBtn').addEventListener('click', () => { unlockAudio(); startAlarm('テスト'); });
+$('reloadBtn').addEventListener('click', () => {
+  if (phase !== 'IDLE' && phase !== 'FINISHED' && !confirm('焙煎中だけどリロードする？（記録は自動退避から復帰できる）')) return;
+  location.replace(location.pathname + '?v=' + Date.now());
+});
+$('clearPrevBtn').addEventListener('click', () => {
+  prev = null;
+  try { localStorage.removeItem(LS_PREV); } catch (e) {}
+  render();
+});
 
 // ---------- Wake Lock ----------
 let wakeLock = null;
@@ -273,7 +285,7 @@ async function connect() {
     els.bleState.textContent = 'デバイス選択中…';
     if (!device) {
       device = await navigator.bluetooth.requestDevice({
-        acceptAllDevices: true,
+        filters: [{ namePrefix: 'ZENzero' }, { namePrefix: 'ZENZERO' }],
         optionalServices: [SERVICE_UUID]
       });
       device.addEventListener('gattserverdisconnected', onDisconnected);
