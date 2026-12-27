@@ -352,6 +352,11 @@ function mainAction() {
   } else if (phase === 'DEVELOP') {
     if (!confirm('排出して終了する？')) return;
     recordEvent('discharge');
+    // 確認ダイアログ中はサンプリングが止まるので、排出時刻まで埋める
+    for (let s = lastSampleSec + 1; s <= events.discharge.sec; s++) {
+      samples.push({ sec: s, temp: currentTempForRecord() });
+    }
+    lastSampleSec = events.discharge.sec;
     phase = 'FINISHED';
     finishRoast();
   }
